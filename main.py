@@ -1,0 +1,80 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+
+from database import engine, Base
+from routes import auth_routes
+from routes import income_routes
+from routes import expense_routes
+from routes import receipt_routes
+from routes import voice_routes
+from routes import budget_routes
+from routes import forecast_routes
+from routes import group_routes
+from routes import investment_routes
+from routes import reminder_routes
+from routes import settings_routes
+from models import group_settlement_model
+from models import group_expense_split_model
+from models import settings_model
+
+
+
+def run_schema_migrations() -> None:
+    """Apply lightweight schema fixes for existing databases."""
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS avatar_url VARCHAR"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS default_currency VARCHAR NOT NULL DEFAULT 'INR'"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS date_format VARCHAR NOT NULL DEFAULT 'DD/MM/YYYY'"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS theme VARCHAR NOT NULL DEFAULT 'system'"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS email_notifications BOOLEAN NOT NULL DEFAULT TRUE"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS push_notifications BOOLEAN NOT NULL DEFAULT TRUE"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS bill_reminders BOOLEAN NOT NULL DEFAULT TRUE"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS weekly_report BOOLEAN NOT NULL DEFAULT FALSE"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS budget_alerts BOOLEAN NOT NULL DEFAULT TRUE"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()"))
+        conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()"))
+
+
+
+# 🔹 Create database tables
+Base.metadata.create_all(bind=engine)
+run_schema_migrations()
+
+# 🔹 Initialize app
+app = FastAPI(
+    title="Finance API",
+    version="1.0.0"
+)
+
+# 🔹 CORS (important for frontend)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # In production, replace with frontend URL
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 🔹 Include routers
+app.include_router(auth_routes.router)
+app.include_router(income_routes.router)
+app.include_router(expense_routes.router)
+app.include_router(receipt_routes.router)
+app.include_router(voice_routes.router)
+app.include_router(budget_routes.router)
+app.include_router(forecast_routes.router)
+app.include_router(group_routes.router)
+app.include_router(investment_routes.router)
+app.include_router(reminder_routes.router)
+app.include_router(settings_routes.router)
+
+# 🔹 Root endpoint
+@app.get("/")
+def home():
+    return {"message": "Finance API Running Successfully 🚀"}
+
+# 🔹 Health check endpoint
+@app.get("/health")
+def health_check():
+    return {"status": "OK"}

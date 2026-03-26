@@ -1,0 +1,159 @@
+import os
+import io
+import re
+import shutil
+from datetime import datetime
+
+from fastapi import APIRouter, UploadFile, File, HTTPException
+import pytesseract
+from PIL import Image
+
+router = APIRouter(prefix="/receipt", tags=["Receipt"])
+
+# Optional tesseract path from environment for local Windows setups.
+tesseract_cmd = os.getenv("TESSERACT_CMD")
+if tesseract_cmd:
+    pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+
+
+def _normalize_amount(raw: str) -> float | None:
+    cleaned = raw.replace(",", "").strip()
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
+def _extract_amount(text: str) -> float | None:
+    # Prefer totals/subtotals over line-item prices.
+    total_patterns = [
+        r"(?:grand\s*total|total\s*amount|net\s*amount|amount\s*payable|total)\s*[:\-]?\s*[₹Rs\.\s]*([0-9][0-9,]*\.?[0-9]{0,2})",
+        r"[₹Rs\.\s]*([0-9][0-9,]*\.?[0-9]{0,2})\s*(?:/\-|only)?$",
+    ]
+
+    for line in text.splitlines():
+        lowered = line.lower()
+        for pattern in total_patterns:
+            match = re.search(pattern, lowered, flags=re.IGNORECASE)
+            if match:
+                amount = _normalize_amount(match.group(1))
+                if amount is not None and amount > 0:
+                    return amount
+
+    all_amounts = []
+    for match in re.finditer(r"[₹Rs\.\s]*([0-9][0-9,]*\.?[0-9]{1,2})", text, flags=re.IGNORECASE):
+        amount = _normalize_amount(match.group(1))
+        if amount is not None and amount > 0:
+            all_amounts.append(amount)
+
+    if not all_amounts:
+        return None
+
+    # Receipts usually have largest value as final amount.
+    return max(all_amounts)
+
+
+def _extract_date(text: str) -> str | None:
+    patterns = [
+        r"\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b",
+        r"\b(\d{4}[/-]\d{1,2}[/-]\d{1,2})\b",
+    ]
+
+    for pattern in patterns:
+        match = re.search(pattern, text)
+        if not match:
+            continue
+
+        raw = match.group(1)
+        for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y", "%Y/%m/%d", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(raw, fmt).date().isoformat()
+            except ValueError:
+                continue
+
+    return None
+
+
+def _extract_description(text: str) -> str:
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    for line in lines[:8]:
+        lowered = line.lower()
+        if any(skip in lowered for skip in ("invoice", "bill", "receipt", "order no", "date", "gst", "tax")):
+            continue
+        if len(line) >= 3:
+            return line[:120]
+    return "Receipt purchase"
+
+
+def _suggest_category(text: str) -> str:
+    lowered = text.lower()
+    if any(k in lowered for k in ("grocery", "mart", "supermarket", "restaurant", "food", "cafe", "swiggy", "zomato")):
+        return "food"
+    if any(k in lowered for k in ("uber", "ola", "petrol", "fuel", "diesel", "bus", "metro", "taxi")):
+        return "transport"
+    if any(k in lowered for k in ("amazon", "flipkart", "shopping", "store")):
+        return "shopping"
+    if any(k in lowered for k in ("movie", "cinema", "netflix", "spotify")):
+        return "entertainment"
+    if any(k in lowered for k in ("electricity", "water", "internet", "broadband", "bill", "rent")):
+        return "bills"
+    if any(k in lowered for k in ("hospital", "clinic", "pharmacy", "medical")):
+        return "health"
+    if any(k in lowered for k in ("school", "college", "course", "tuition", "book")):
+        return "education"
+    return "other"
+
+
+@router.post("/scan")
+async def scan_receipt(file: UploadFile = File(...)):
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Only image files are allowed")
+
+    try:
+        # Validate OCR engine availability before processing image.
+        configured_cmd = pytesseract.pytesseract.tesseract_cmd
+        cmd_exists = bool(configured_cmd and os.path.exists(configured_cmd))
+        on_path = bool(shutil.which("tesseract"))
+        if not cmd_exists and not on_path:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "OCR processing failed: tesseract is not installed or it's not in your PATH. "
+                    "Install Tesseract or set TESSERACT_CMD to the executable path."
+                ),
+            )
+
+        contents = await file.read()
+        if not contents:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty")
+
+        image = Image.open(io.BytesIO(contents))
+        image = image.convert("RGB")
+
+        text = pytesseract.image_to_string(image)
+    except HTTPException:
+        raise
+    except pytesseract.TesseractNotFoundError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "OCR processing failed: tesseract is not installed or it's not in your PATH. "
+                "Install Tesseract or set TESSERACT_CMD to the executable path."
+            ),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"OCR processing failed: {str(exc)}") from exc
+
+    amount = _extract_amount(text)
+    suggested_date = _extract_date(text)
+    suggested_description = _extract_description(text)
+    suggested_category = _suggest_category(text)
+
+    return {
+        "extractedText": text,
+        "suggestedAmount": amount,
+        "suggestedCategory": suggested_category,
+        "suggestedDescription": suggested_description,
+        "suggestedDate": suggested_date,
+        "confidence": 0.85
+    }
