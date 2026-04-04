@@ -26,22 +26,40 @@ def _normalize_amount(raw: str) -> float | None:
 
 def _extract_amount(text: str) -> float | None:
     # Prefer totals/subtotals over line-item prices.
-    total_patterns = [
-        r"(?:grand\s*total|total\s*amount|net\s*amount|amount\s*payable|total)\s*[:\-]?\s*[₹Rs\.\s]*([0-9][0-9,]*\.?[0-9]{0,2})",
-        r"[₹Rs\.\s]*([0-9][0-9,]*\.?[0-9]{0,2})\s*(?:/\-|only)?$",
+    # Comprehensive patterns covering various receipt formats
+    total_pattern_keywords = [
+        r"grand\s*total",
+        r"total\s*(?:amount)?",
+        r"net\s*(?:amount)?",
+        r"amount\s*(?:payable|due)",
+        r"(?:payable|due)\s*amount",
+        r"final\s*amount",
+        r"balance\s*(?:payable|due)",
+        r"(?:pay|paid)",
+        r"total\s*bill",
+        r"bill\s*amount",
     ]
+    
+    # Build regex pattern to match any total keyword followed by an amount
+    keyword_pattern = "|".join(total_pattern_keywords)
+    total_pattern = rf"(?:{keyword_pattern})\s*[:\-]?\s*[₹Rs\.\s]*([0-9][0-9,]*\.?[0-9]{{0,2}})"
 
-    for line in text.splitlines():
+    # Search for total keywords, preferring matches closer to end of text (more likely to be the final total)
+    total_matches = []
+    for line_num, line in enumerate(text.splitlines()):
         lowered = line.lower()
-        for pattern in total_patterns:
-            match = re.search(pattern, lowered, flags=re.IGNORECASE)
-            if match:
-                amount = _normalize_amount(match.group(1))
-                if amount is not None and amount > 0:
-                    return amount
+        for match in re.finditer(total_pattern, lowered, flags=re.IGNORECASE):
+            amount = _normalize_amount(match.group(1))
+            if amount is not None and amount > 0:
+                total_matches.append((line_num, amount))
 
+    # If we found total pattern matches, return the last one (most likely final amount)
+    if total_matches:
+        return total_matches[-1][1]
+
+    # If no total keyword found, extract all amounts and intelligently select the final one
     all_amounts = []
-    for match in re.finditer(r"[₹Rs\.\s]*([0-9][0-9,]*\.?[0-9]{1,2})", text, flags=re.IGNORECASE):
+    for match in re.finditer(r"[₹Rs\.\s]*([0-9][0-9,]*\.?[0-9]{0,2})\b", text, flags=re.IGNORECASE):
         amount = _normalize_amount(match.group(1))
         if amount is not None and amount > 0:
             all_amounts.append(amount)
@@ -49,7 +67,8 @@ def _extract_amount(text: str) -> float | None:
     if not all_amounts:
         return None
 
-    # Receipts usually have largest value as final amount.
+    # If we have amounts, return the largest one (typically the final total)
+    # This handles receipts without clear "total" keywords
     return max(all_amounts)
 
 
