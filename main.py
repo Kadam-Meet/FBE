@@ -23,6 +23,11 @@ from models import settings_model
 def run_schema_migrations() -> None:
     """Apply lightweight schema fixes for existing databases."""
     with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE investments ADD COLUMN IF NOT EXISTS investment_type VARCHAR NOT NULL DEFAULT 'stocks'"))
+        conn.execute(text("ALTER TABLE investments ADD COLUMN IF NOT EXISTS buy_date TIMESTAMPTZ DEFAULT NOW()"))
+        conn.execute(text("ALTER TABLE investments ADD COLUMN IF NOT EXISTS sell_date TIMESTAMPTZ"))
+        conn.execute(text("ALTER TABLE investments ADD COLUMN IF NOT EXISTS status VARCHAR"))
+        conn.execute(text("ALTER TABLE investments ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()"))
         conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS avatar_url VARCHAR"))
         conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS default_currency VARCHAR NOT NULL DEFAULT 'INR'"))
         conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS date_format VARCHAR NOT NULL DEFAULT 'DD/MM/YYYY'"))

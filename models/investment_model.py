@@ -11,10 +11,15 @@ class Investment(Base):
     user_id = Column(String)
 
     stock_name = Column(String)
+    investment_type = Column(String, default="stocks")
     buy_price = Column(Float)
-    sell_price = Column(Float)
+    sell_price = Column(Float, nullable=True)
     quantity = Column(Integer)
+    buy_date = Column(DateTime, default=datetime.utcnow)
+    sell_date = Column(DateTime, nullable=True)
 
     tax_slab = Column(Float)
+    status = Column(String, nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
