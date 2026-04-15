@@ -151,34 +151,36 @@ async def scan_receipt(file: UploadFile = File(...)):
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Only image files are allowed")
 
-try:
+    try:
         contents = await file.read()
+
         if not contents:
             raise HTTPException(status_code=400, detail="Uploaded file is empty")
 
         image = Image.open(io.BytesIO(contents)).convert("RGB")
 
-        # ✅ Let pytesseract handle detection
+        # OCR
         text = pytesseract.image_to_string(image)
 
-except pytesseract.TesseractNotFoundError:
+    except pytesseract.TesseractNotFoundError:
         raise HTTPException(
             status_code=500,
             detail="Tesseract not found. Check Docker installation."
         )
 
-except Exception as exc:
+    except Exception as exc:
         raise HTTPException(
             status_code=500,
             detail=f"OCR processing failed: {str(exc)}"
         )
 
-amount = _extract_amount(text)
-suggested_date = _extract_date(text)
-suggested_description = _extract_description(text)
-suggested_category = _suggest_category(text)
+    # 👇 These must also be inside function
+    amount = _extract_amount(text)
+    suggested_date = _extract_date(text)
+    suggested_description = _extract_description(text)
+    suggested_category = _suggest_category(text)
 
-return {
+    return {
         "extractedText": text,
         "suggestedAmount": amount,
         "suggestedCategory": suggested_category,
