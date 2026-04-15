@@ -10,10 +10,9 @@ from PIL import Image
 
 router = APIRouter(prefix="/receipt", tags=["Receipt"])
 
-# Optional tesseract path from environment for local Windows setups.
-tesseract_cmd = os.getenv("TESSERACT_CMD")
-if tesseract_cmd:
-    pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+# Configure tesseract path: env variable for local Windows setups, default to /usr/bin/tesseract for Linux (Render)
+tesseract_cmd = os.getenv("TESSERACT_CMD", "/usr/bin/tesseract")
+pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
 
 
 def _normalize_amount(raw: str) -> float | None:
