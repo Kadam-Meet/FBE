@@ -158,9 +158,12 @@ async def scan_receipt(file: UploadFile = File(...)):
             raise HTTPException(status_code=400, detail="Uploaded file is empty")
 
         image = Image.open(io.BytesIO(contents)).convert("RGB")
+        image = image.resize((800,800))
+        image=image.convert("L")
 
+        custom_config = r'--oem 3 --psm 6'
         # OCR
-        text = pytesseract.image_to_string(image)
+        text = pytesseract.image_to_string(image, config=custom_config)
 
     except pytesseract.TesseractNotFoundError:
         raise HTTPException(
