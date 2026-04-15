@@ -61,6 +61,7 @@ frontend_origins = (
     [origin.strip() for origin in frontend_origins_env.split(",") if origin.strip()]
     if frontend_origins_env
     else [
+        "https://finance-al5rfgdva-kadam-meets-projects.vercel.app",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:4173",
@@ -68,11 +69,18 @@ frontend_origins = (
     ]
 )
 
+render_origins_env = os.getenv("RENDER_ORIGINS")
+render_origins = (
+    [origin.strip() for origin in render_origins_env.split(",") if origin.strip()]
+    if render_origins_env
+    else ["https://*.onrender.com"]
+)
+
 # 🔹 CORS (important for frontend)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=frontend_origins,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$|^https://.*\.(onrender\.com|vercel\.app)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
