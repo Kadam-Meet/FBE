@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -39,6 +41,8 @@ def run_schema_migrations() -> None:
         conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS budget_alerts BOOLEAN NOT NULL DEFAULT TRUE"))
         conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()"))
         conn.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()"))
+        conn.execute(text("ALTER TABLE expenses ADD COLUMN IF NOT EXISTS claim_status VARCHAR NOT NULL DEFAULT 'pending'"))
+        conn.execute(text("ALTER TABLE expenses ADD COLUMN IF NOT EXISTS is_reimbursable BOOLEAN NOT NULL DEFAULT TRUE"))
 
 
 
@@ -52,10 +56,23 @@ app = FastAPI(
     version="1.0.0"
 )
 
+frontend_origins_env = os.getenv("FRONTEND_ORIGINS")
+frontend_origins = (
+    [origin.strip() for origin in frontend_origins_env.split(",") if origin.strip()]
+    if frontend_origins_env
+    else [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+    ]
+)
+
 # 🔹 CORS (important for frontend)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, replace with frontend URL
+    allow_origins=frontend_origins,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

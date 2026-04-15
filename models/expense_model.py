@@ -23,6 +23,10 @@ class Expense(Base):
 
     payment_method: Mapped[str] = mapped_column(String)
 
+    claim_status: Mapped[str] = mapped_column(String, default="pending")
+
+    is_reimbursable: Mapped[bool] = mapped_column(Boolean, default=True)
+
     is_recurring: Mapped[bool] = mapped_column(Boolean, default=False)
 
     ai_categorized: Mapped[bool] = mapped_column(Boolean, default=False)

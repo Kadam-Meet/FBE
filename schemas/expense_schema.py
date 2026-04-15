@@ -11,6 +11,8 @@ class ExpenseCreate(BaseModel):
     description: str
     date: datetime.date
     payment_method: str = Field(alias="paymentMethod")
+    claim_status: str = Field(default="pending", alias="claimStatus")
+    is_reimbursable: bool = Field(default=True, alias="isReimbursable")
 
     @field_validator("date", mode="before")
     @classmethod
@@ -45,6 +47,46 @@ class ExpenseResponse(BaseModel):
     description: str
     date: datetime.date
     payment_method: str
+    claim_status: str
+    is_reimbursable: bool
 
     class Config:
         from_attributes = True
+
+
+class ExpenseUpdate(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    amount: float | None = None
+    category: str | None = None
+    description: str | None = None
+    date: datetime.date | None = None
+    payment_method: str | None = Field(default=None, alias="paymentMethod")
+    claim_status: str | None = Field(default=None, alias="claimStatus")
+    is_reimbursable: bool | None = Field(default=None, alias="isReimbursable")
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def normalize_optional_date(cls, value):
+        if value is None:
+            return None
+        if isinstance(value, datetime.date):
+            return value
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return None
+
+            try:
+                return datetime.date.fromisoformat(raw[:10])
+            except ValueError:
+                pass
+
+            for fmt in ("%d-%m-%Y", "%d/%m/%Y"):
+                try:
+                    return datetime.datetime.strptime(raw, fmt).date()
+                except ValueError:
+                    continue
+
+        raise ValueError("Invalid date format")
+
