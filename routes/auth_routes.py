@@ -49,7 +49,7 @@ def send_password_reset_email(to_email: str, reset_token: str) -> None:
     reset_link = f"{frontend_url}/reset-password?token={reset_token}"
 
     message = EmailMessage()
-    message["Subject"] = "Reset your FinanceAI password"
+    message["Subject"] = "Reset your PocketPal password"
     message["From"] = from_email
     message["To"] = to_email
     message.set_content(
